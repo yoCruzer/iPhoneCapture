@@ -1,0 +1,17 @@
+name: Verify iPhone app
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: xcodebuild -version && swift --version
+      - name: Reconstruction, media and storage tests
+        run: swift test -c release
+      - name: Unsigned iPhone build
+        run: xcodebuild -project iPhoneCapture.xcodeproj -scheme iPhoneCapture -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
