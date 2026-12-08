@@ -31,3 +31,14 @@ TEST_RUNNER_IPHONECAPTURE_PHOTOS_SEEDED=1 xcodebuild -project iPhoneCapture.xcod
 2026 年 12 月 8–9 日使用 Apple 芯片 Mac、macOS 27.0.1、Xcode 27.2 验证。截图和编码录屏各 30 组真值样本全部正确重建，20 组重复或无重叠的截图触发待确认。另验证了录屏跳段、取消、分段导出、隐私遮盖、草稿恢复和损坏素材的处理。iOS 27.0 上，iPhone 18 Pro 与 iPhone SE（第 3 代）各通过示例编辑和录屏入口两项界面测试。iPhone 18 Pro 另通过相册选图与相册录屏导入，录屏转换后的尺寸与原始滚动位置一致。
 
 `NOT_RUN` 项包括 iOS 18 真机兼容、低配真机性能与峰值内存、真实 iCloud 素材下载失败、相册权限拒绝、实际存储耗尽、VoiceOver 人工复核及五人首用观察。
+
+## Xcode Cloud 标签归档
+
+`Tag Archive` 监听远端以 `v` 开头的 Git 标签。它通过共享的 `iPhoneCapture` scheme 执行 iOS 归档，分发用途是 TestFlight 内部测试。TestFlight 测试组单独在 App Store Connect 管理。
+
+准备好发布提交后，对该提交创建并推送标签，例如：
+
+```sh
+git tag -a v1.0.0 -m "Long Screenshot 1.0.0"
+git push origin refs/tags/v1.0.0
+```
