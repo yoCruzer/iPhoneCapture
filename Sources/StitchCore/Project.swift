@@ -96,6 +96,7 @@ public struct Draft: Codable, Equatable, Identifiable, Sendable {
     public var trimBottom = 0
     public var covers: [Cover] = []
     public var recordingID: UUID?
+    public var recordingFileExtension: String?
     public var videoRange: VideoRange?
     public var modified = Date()
 

@@ -17,3 +17,17 @@ xcodebuild -project iPhoneCapture.xcodeproj -scheme iPhoneCapture -destination '
 测试样本由代码合成，包括有已知位移、固定栏和独立行标记的截图与录屏。视频测试实际使用 AVFoundation 编码和解码，运行环境需要支持 H.264。GitHub Actions 验证拼接、视频处理、本地存储和无签名 iPhone 构建。
 
 [隐私说明](PRIVACY.md)
+
+## 本地测试素材与验收
+
+在已经安装 iOS 27.0 的 Mac 上，可以给独立测试模拟器放入合成相片与录屏，检查系统选择器、录屏裁剪、转换和编辑预览。请将 `SIMULATOR_ID` 设为该测试模拟器的标识符。
+
+```sh
+IPHONECAPTURE_SIM_FIXTURES=/tmp/long-screenshot-fixtures swift test -c release --filter testWriteOptionalSimulatorFixtures
+xcrun simctl addmedia "${SIMULATOR_ID}" /tmp/long-screenshot-fixtures/{Shot-1.png,Shot-2.png,Shot-3.png,Scrolling.mov}
+TEST_RUNNER_IPHONECAPTURE_PHOTOS_SEEDED=1 xcodebuild -project iPhoneCapture.xcodeproj -scheme iPhoneCapture -destination "id=${SIMULATOR_ID}" -parallel-testing-enabled NO -only-testing:iPhoneCaptureUITests/LongScreenshotUITests/testImportSyntheticPhotosAndRecording test
+```
+
+2026 年 12 月 8–9 日使用 Apple 芯片 Mac、macOS 27.0.1、Xcode 27.2 验证。截图和编码录屏各 30 组真值样本全部正确重建，20 组重复或无重叠的截图触发待确认。另验证了录屏跳段、取消、分段导出、隐私遮盖、草稿恢复和损坏素材的处理。iOS 27.0 上，iPhone 18 Pro 与 iPhone SE（第 3 代）各通过示例编辑和录屏入口两项界面测试。iPhone 18 Pro 另通过相册选图与相册录屏导入，录屏转换后的尺寸与原始滚动位置一致。
+
+`NOT_RUN` 项包括 iOS 18 真机兼容、低配真机性能与峰值内存、真实 iCloud 素材下载失败、相册权限拒绝、实际存储耗尽、VoiceOver 人工复核及五人首用观察。

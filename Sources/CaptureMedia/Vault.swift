@@ -18,8 +18,14 @@ public struct Vault: Sendable {
         project(draftID).appending(path: id.uuidString + ".png")
     }
 
-    public func recording(_ draftID: UUID, _ id: UUID) -> URL {
-        project(draftID).appending(path: id.uuidString + ".video")
+    public static func recordingExtension(_ candidate: String) -> String {
+        let lower = candidate.lowercased()
+        return ["mov", "mp4", "m4v"].contains(lower) ? lower : "mov"
+    }
+
+    public func recording(_ draftID: UUID, _ id: UUID, fileExtension: String?) -> URL {
+        let suffix = fileExtension.map(Self.recordingExtension) ?? "video"
+        return project(draftID).appending(path: id.uuidString + "." + suffix)
     }
 
     public func prepare(_ id: UUID) throws {
@@ -66,12 +72,14 @@ public struct Vault: Sendable {
     public func removeUnusedFiles(in draft: Draft) throws {
         let protected = Set(draft.sources.map { source(draft.id, $0.id).lastPathComponent })
             .union([manifest(draft.id).lastPathComponent])
-        let recordingName = draft.recordingID.map { recording(draft.id, $0).lastPathComponent }
+        let recordingName = draft.recordingID.map {
+            recording(draft.id, $0, fileExtension: draft.recordingFileExtension).lastPathComponent
+        }
         for url in try FileManager.default.contentsOfDirectory(at: project(draft.id), includingPropertiesForKeys: nil) {
             let name = url.lastPathComponent
             if !protected.contains(name), name != recordingName,
                UUID(uuidString: url.deletingPathExtension().lastPathComponent) != nil,
-               ["png", "video"].contains(url.pathExtension) {
+               ["png", "video", "mov", "mp4", "m4v"].contains(url.pathExtension) {
                 try FileManager.default.removeItem(at: url)
             }
         }

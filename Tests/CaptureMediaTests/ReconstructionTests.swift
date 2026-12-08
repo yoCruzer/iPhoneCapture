@@ -127,6 +127,59 @@ final class ReconstructionTests: XCTestCase {
         }
     }
 
+    func testWriteOptionalSimulatorFixtures() async throws {
+        guard let folder = ProcessInfo.processInfo.environment["IPHONECAPTURE_SIM_FIXTURES"] else {
+            throw XCTSkip("Set IPHONECAPTURE_SIM_FIXTURES to generate synthetic Photos picker inputs.")
+        }
+        let directory = URL(fileURLWithPath: folder, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let page = KnownPage(seed: 15, dark: false)
+        for (index, offset) in [0, 140, 280].enumerated() {
+            let image = try page.still(offset: offset)
+            try Images.writePNG(image, to: directory.appending(path: "Shot-\(index + 1).png"))
+        }
+        let video = directory.appending(path: "Scrolling.mov")
+        if FileManager.default.fileExists(atPath: video.path) { try FileManager.default.removeItem(at: video) }
+        let offsets = [0, 0] + Array(stride(from: 16, through: 368, by: 16)) + [368, 368, 368]
+        try await writeMovie(offsets.map { try page.still(offset: $0) }, to: video)
+        let duration = try await Recording.duration(video)
+        XCTAssertGreaterThan(duration, 1)
+    }
+
+    func testFinalUnverifiedFrameIsExposedAsAGap() async throws {
+        let page = KnownPage(seed: 9, dark: true)
+        let file = temporary().appendingPathExtension("mov")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let offsets = [0, 0, 18, 36, 54, 72, 90, 90, 808, 808]
+        try await writeMovie(offsets.map { try page.still(offset: $0) }, to: file)
+        let duration = try await Recording.duration(file)
+        let draft = try await Recording.convert(
+            file, id: UUID(), recordingID: UUID(), range: .init(start: 0, end: duration)
+        ) { _, _ in }
+        XCTAssertEqual(draft.segments.count, 2)
+        XCTAssertEqual(draft.seams.last?.status, .gap)
+    }
+
+    func testRecordingCancellationDoesNotFinalizeAnIncompleteDraft() async throws {
+        let page = KnownPage(seed: 10, dark: false)
+        let file = temporary().appendingPathExtension("mov")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try await writeMovie([0, 0, 16, 32, 48].map { try page.still(offset: $0) }, to: file)
+        let duration = try await Recording.duration(file)
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await Recording.convert(
+                file, id: UUID(), recordingID: UUID(), range: .init(start: 0, end: duration)
+            ) { _, _ in XCTFail("Cancelled work should not publish a frame") }
+        }
+        do {
+            _ = try await task.value
+            XCTFail("Cancelled work returned a draft")
+        } catch is CancellationError {
+            // Expected.
+        }
+    }
+
     func testEncodedJumpRemainsTwoExportableSegments() async throws {
         let page = KnownPage(seed: 6, dark: false)
         let file = temporary().appendingPathExtension("mov")

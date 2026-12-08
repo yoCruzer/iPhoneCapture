@@ -53,6 +53,31 @@ final class StorageTests: XCTestCase {
         XCTAssertEqual(try vault.load().first, draft)
     }
 
+    func testRecordingKeepsContainerSuffixThroughRecoveryAndCleanup() throws {
+        let directory = temporary()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let vault = Vault(root: directory)
+        let id = UUID()
+        let recording = UUID()
+        try vault.prepare(id)
+        let source = Source(size: PixelSize(width: 192, height: 384))
+        var draft = Draft(id: id, kind: .recording, sources: [source], seams: [])
+        draft.recordingID = recording
+        draft.recordingFileExtension = Vault.recordingExtension("MP4")
+        let file = vault.recording(id, recording, fileExtension: draft.recordingFileExtension)
+        try Data([1, 2, 3]).write(to: file)
+        let abandoned = vault.recording(id, UUID(), fileExtension: "mov")
+        try Data([4, 5, 6]).write(to: abandoned)
+        try vault.save(draft)
+        let restored = try XCTUnwrap(vault.load().first)
+        XCTAssertEqual(restored.recordingFileExtension, "mp4")
+        XCTAssertEqual(file.pathExtension, "mp4")
+        XCTAssertEqual(vault.recording(id, recording, fileExtension: nil).pathExtension, "video")
+        try vault.removeUnusedFiles(in: restored)
+        XCTAssertEqual(try Data(contentsOf: file), Data([1, 2, 3]))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: abandoned.path))
+    }
+
     func testSplittingKeepsOriginalWidthAndCoversAcrossOutputFiles() throws {
         let directory = temporary()
         defer { try? FileManager.default.removeItem(at: directory) }

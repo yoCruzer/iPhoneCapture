@@ -18,6 +18,7 @@ public enum Recording {
         _ url: URL, id: UUID, recordingID: UUID, range: VideoRange,
         save: (Source, CGImage) throws -> Void, progress: (Double) -> Void = { _ in }
     ) async throws -> Draft {
+        try Task.checkCancellation()
         guard range.start.isFinite, range.end.isFinite, range.start >= 0,
               range.end > range.start, range.end - range.start <= maximumDuration else {
             throw MediaError.invalidRange

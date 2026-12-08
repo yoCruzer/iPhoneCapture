@@ -251,7 +251,7 @@ final class Workspace: ObservableObject {
 
     func retrim(_ draft: Draft) {
         guard draft.covers.isEmpty, let recordingID = draft.recordingID else { return }
-        let url = vault.recording(draft.id, recordingID)
+        let url = vault.recording(draft.id, recordingID, fileExtension: draft.recordingFileExtension)
         run("job.videoImport") { _ in
             try await RecordingInput(url: url, duration: Recording.duration(url), existing: draft)
         } success: { [weak self] input in
@@ -270,22 +270,25 @@ final class Workspace: ObservableObject {
         let vault = self.vault
         let id = input.existing?.id ?? UUID()
         let recordingID = input.existing?.recordingID ?? UUID()
+        let fileExtension = input.existing == nil
+            ? Vault.recordingExtension(input.url.pathExtension) : input.existing?.recordingFileExtension
         run("job.convert") { report in
             var files: [URL] = []
             do {
                 try vault.prepare(id)
-                let recording = vault.recording(id, recordingID)
+                let recording = vault.recording(id, recordingID, fileExtension: fileExtension)
                 if input.existing == nil {
                     try FileManager.default.copyItem(at: input.url, to: recording)
                     files.append(recording)
                 }
-                let draft = try await Recording.convert(
+                var draft = try await Recording.convert(
                     recording, id: id, recordingID: recordingID, range: range
                 ) { source, image in
                     let target = vault.source(id, source.id)
                     files.append(target)
                     try Images.writePNG(image, to: target)
                 } progress: { report($0) }
+                draft.recordingFileExtension = fileExtension
                 return PreparedDraft(draft: draft, isNew: input.existing == nil, created: files)
             } catch {
                 if input.existing == nil { try? vault.delete(id) }
@@ -430,6 +433,10 @@ final class Workspace: ObservableObject {
     }
 
     private func show(_ error: Error) {
+        #if DEBUG
+        let diagnostic = error as NSError
+        print("Long Screenshot operation failed: \(diagnostic.domain) (\(diagnostic.code))")
+        #endif
         let message: String
         switch error {
         case MediaError.unreadableImage(let index): message = L10n.format("error.image", index)

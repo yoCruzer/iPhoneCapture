@@ -63,6 +63,42 @@ final class LongScreenshotUITests: XCTestCase {
     }
 
     @MainActor
+    func testImportSyntheticPhotosAndRecording() throws {
+        guard ProcessInfo.processInfo.environment["IPHONECAPTURE_PHOTOS_SEEDED"] == "1" else {
+            throw XCTSkip("This test requires the synthetic assets in the simulator’s Photos library.")
+        }
+        let app = openApp()
+        app.buttons["home.screenshots"].tap()
+        let shots = app.images.matching(identifier: "PXGGridLayout-Info").matching(NSPredicate(format: "label BEGINSWITH[c] %@", "Photo"))
+        guard shots.firstMatch.waitForExistence(timeout: 12), shots.count >= 3 else {
+            return XCTFail(app.debugDescription)
+        }
+        shots.element(boundBy: 2).tap()
+        shots.element(boundBy: 1).tap()
+        let add = app.buttons["Add"]
+        guard add.waitForExistence(timeout: 6) else { return XCTFail(app.debugDescription) }
+        add.tap()
+        XCTAssertTrue(app.staticTexts["editor.dimensions"].waitForExistence(timeout: 15))
+        attach(app, name: "Screenshot picker result")
+
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["home.recording"].tap()
+        app.buttons["record.choose"].tap()
+        let movies = app.images.matching(identifier: "PXGGridLayout-Info").matching(NSPredicate(format: "label CONTAINS[c] %@", "Video"))
+        XCTAssertTrue(movies.firstMatch.waitForExistence(timeout: 12), app.debugDescription)
+        movies.firstMatch.tap()
+        let convert = app.buttons["trim.convert"]
+        if !convert.waitForExistence(timeout: 3), app.buttons["Add"].exists { app.buttons["Add"].tap() }
+        guard convert.waitForExistence(timeout: 12) else { return XCTFail(app.debugDescription) }
+        convert.tap()
+        let dimensions = app.staticTexts["editor.dimensions"]
+        guard dimensions.waitForExistence(timeout: 15) else { return XCTFail(app.debugDescription) }
+        XCTAssertTrue(dimensions.label.contains("752"), dimensions.label)
+        XCTAssertTrue(app.buttons["editor.export"].isEnabled)
+        attach(app, name: "Converted screen recording")
+    }
+
+    @MainActor
     private func openApp() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
