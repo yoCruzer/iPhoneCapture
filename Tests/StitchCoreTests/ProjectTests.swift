@@ -77,4 +77,29 @@ final class ProjectTests: XCTestCase {
             XCTAssertFalse(Matcher.match(screen, screen).reliable)
         }
     }
+
+    func testNativeHeightMatchingChecksEveryPixelOffset() {
+        let height = 2_532
+        func viewport(start: Int) -> Scan {
+            let values = (0..<(height * Scan.lanes)).map { index -> UInt8 in
+                var sample = UInt32((start * Scan.lanes) + index)
+                sample = (sample ^ (sample >> 16)) &* 0x7feb352d
+                sample = (sample ^ (sample >> 15)) &* 0x846ca68b
+                return UInt8(truncatingIfNeeded: sample ^ (sample >> 16))
+            }
+            return Scan(height: height, values: values)
+        }
+        let upper = viewport(start: 0)
+        for shift in [871, 872, 873] {
+            let lower = viewport(start: shift)
+            let forward = Matcher.match(upper, lower)
+            XCTAssertTrue(forward.reliable)
+            XCTAssertEqual(forward.shift, shift)
+            let backward = Matcher.match(lower, upper, bidirectional: true)
+            XCTAssertTrue(backward.reliable)
+            XCTAssertEqual(backward.shift, -shift)
+        }
+        XCTAssertFalse(Matcher.match(upper, upper).reliable)
+        XCTAssertFalse(Matcher.match(upper, viewport(start: height)).reliable)
+    }
 }

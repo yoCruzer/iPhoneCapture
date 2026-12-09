@@ -75,16 +75,21 @@ public enum Images {
                 throw MediaError.incompatibleSize(index + 1)
             }
             let scan = try autoreleasepool { try self.scan(read(source)) }
+            defer { previous = scan }
             if let previous {
                 let before = sources[index - 1].id
+                let old = originals?.seams.first { $0.before == before && $0.after == source.id }
+                if let old, old.status == .gap {
+                    seams.append(old)
+                    continue
+                }
                 let match = Matcher.match(previous, scan)
                 let canAlign = match.reliable && source.size.height + match.shift > previous.height
                 if canAlign && match.shift >= previous.height / 8 {
                     header = min(header ?? match.header, match.header)
                     footer = min(footer ?? match.footer, match.footer)
                 }
-                if let old = originals?.seams.first(where: { $0.before == before && $0.after == source.id }),
-                   old.status == .confirmed {
+                if let old, old.status == .confirmed {
                     seams.append(old)
                 } else {
                     seams.append(Seam(
@@ -92,16 +97,17 @@ public enum Images {
                     ))
                 }
             }
-            previous = scan
         }
         try Task.checkCancellation()
-        var result = Draft(id: id, kind: kind, sources: sources, seams: seams, header: header ?? 0, footer: footer ?? 0)
-        if let originals {
-            result.retainBars = originals.retainBars
-            result.trimTop = originals.trimTop
-            result.trimBottom = originals.trimBottom
-            result.covers = originals.covers.filter { cover in sources.contains(where: { $0.id == cover.source }) }
-        }
+        var result = originals ?? Draft(id: id, kind: kind, sources: [], seams: [])
+        result.id = id
+        result.kind = kind
+        result.sources = sources
+        result.seams = seams
+        result.header = header ?? 0
+        result.footer = footer ?? 0
+        let sourceIDs = Set(sources.map(\.id))
+        result.covers.removeAll { !sourceIDs.contains($0.source) }
         return result
     }
 }

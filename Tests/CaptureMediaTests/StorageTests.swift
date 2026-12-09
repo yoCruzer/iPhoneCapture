@@ -78,6 +78,67 @@ final class StorageTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: abandoned.path))
     }
 
+    func testEditingSourcesKeepsRecordingAndKnownGapAfterReload() throws {
+        let directory = temporary()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let vault = Vault(root: directory)
+        let page = KnownPage(seed: 8, dark: false)
+        let images = try [0, 120, 240, 360].map { try page.still(offset: $0) }
+        let size = PixelSize(width: KnownPage.width, height: KnownPage.height)
+        let sources = images.map { _ in Source(size: size) }
+        var draft = Draft(kind: .recording, sources: Array(sources.prefix(3)), seams: [
+            Seam(before: sources[0].id, after: sources[1].id, shift: size.height, status: .gap),
+            Seam(before: sources[1].id, after: sources[2].id, shift: 120, status: .confirmed),
+        ])
+        let recordingID = UUID()
+        draft.recordingID = recordingID
+        draft.recordingFileExtension = "mp4"
+        draft.videoRange = VideoRange(start: 7, end: 11)
+        try vault.prepare(draft.id)
+        let recording = vault.recording(draft.id, recordingID, fileExtension: "mp4")
+        let original = Data([1, 2, 3])
+        try original.write(to: recording)
+        let byID = Dictionary(uniqueKeysWithValues: zip(sources.map(\.id), images))
+
+        let edited = try Images.makeDraft(id: draft.id, kind: draft.kind, sources: sources, originals: draft) {
+            try XCTUnwrap(byID[$0.id])
+        }
+        try vault.save(edited)
+        let restored = try XCTUnwrap(vault.load().first)
+        try vault.removeUnusedFiles(in: restored)
+        XCTAssertEqual(restored.recordingID, recordingID)
+        XCTAssertEqual(restored.recordingFileExtension, "mp4")
+        XCTAssertEqual(restored.videoRange, draft.videoRange)
+        XCTAssertEqual(restored.segments, [0..<1, 1..<4])
+        XCTAssertEqual(Array(restored.seams.prefix(2)), draft.seams)
+        XCTAssertEqual(restored.seams.last?.status, .automatic)
+        XCTAssertEqual(try? Data(contentsOf: recording), original)
+    }
+
+    func testMalformedCoverCannotBeLoadedForDisplayOrExport() throws {
+        let directory = temporary()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let vault = Vault(root: directory)
+        let source = Source(size: PixelSize(width: 192, height: 384))
+        var draft = Draft(kind: .screenshots, sources: [source], seams: [])
+        draft.covers = [Cover(source: source.id, x: 182, y: 364, width: 10, height: 20)]
+        try vault.save(draft)
+        XCTAssertEqual(try vault.load(), [draft])
+
+        let manifest = vault.project(draft.id).appending(path: "draft.json")
+        for cover in [
+            Cover(source: source.id, x: 1, y: 1, width: Int.max, height: 2),
+            Cover(source: source.id, x: 0, y: 383, width: 1, height: 2),
+            Cover(source: UUID(), x: 0, y: 0, width: 1, height: 1),
+        ] {
+            draft.covers = [cover]
+            try JSONEncoder().encode(draft).write(to: manifest, options: .atomic)
+            XCTAssertTrue(try vault.load().isEmpty)
+            try vault.removeAbandonedProjects()
+            XCTAssertTrue(FileManager.default.fileExists(atPath: manifest.path))
+        }
+    }
+
     func testSplittingKeepsOriginalWidthAndCoversAcrossOutputFiles() throws {
         let directory = temporary()
         defer { try? FileManager.default.removeItem(at: directory) }

@@ -21,6 +21,8 @@ public struct Match: Equatable, Sendable {
 }
 
 public enum Matcher {
+    private static let maximumCandidateCost = 28
+
     public static func match(_ upper: Scan, _ lower: Scan, bidirectional: Bool = false) -> Match {
         let height = min(upper.height, lower.height)
         let top = height / 10
@@ -32,19 +34,12 @@ public enum Matcher {
         guard minimum <= maxForward, maxForward >= 0 else {
             return Match(shift: upper.height, reliable: false, header: 0, footer: 0)
         }
-        let stride = max(1, height / 750)
         var candidates: [(shift: Int, cost: Double)] = []
-        for shift in Swift.stride(from: minimum, through: maxForward, by: stride) {
+        // At native screenshot heights, subsampling the offsets can miss the only exact match.
+        for shift in minimum...maxForward {
             if Task.isCancelled { break }
             if let cost = roughCost(upper, lower, shift, top, bottom, requiredRows) {
                 candidates.append((shift, cost))
-            }
-        }
-        if stride > 1, let center = candidates.min(by: { $0.cost < $1.cost })?.shift {
-            for shift in max(minimum, center - stride + 1)...min(maxForward, center + stride - 1) {
-                if let cost = roughCost(upper, lower, shift, top, bottom, requiredRows) {
-                    candidates.append((shift, cost))
-                }
             }
         }
         guard let leading = candidates.min(by: { $0.cost < $1.cost }) else {
@@ -58,7 +53,7 @@ public enum Matcher {
         let separated = alternative.map { $0.cost > leading.cost * 1.23 + 0.9 } ?? true
         let agrees = verify(upper, lower, leading.shift, top, bottom, requiredRows)
         let reliable = leading.cost < 12 && separated && agrees && (bidirectional || leading.shift > 0)
-        let shift = leading.cost < 28 ? leading.shift : upper.height
+        let shift = leading.shift
         let bars = reliable && shift != 0 ? fixedBars(upper, lower, shift: shift) : (0, 0)
         return Match(shift: shift, reliable: reliable, header: bars.0, footer: bars.1)
     }
@@ -77,6 +72,7 @@ public enum Matcher {
         let overlap = bounds(a, b, shift, top, bottom)
         guard overlap.count >= minimum else { return nil }
         let lines = 25
+        let samples = lines * Scan.lanes
         var sum = 0
         // Sample each candidate throughout its overlap, avoiding short windows that hide mismatches.
         for index in 0..<lines {
@@ -86,8 +82,9 @@ public enum Matcher {
             for lane in 0..<Scan.lanes {
                 sum += min(48, abs(Int(a.values[first + lane]) - Int(b.values[second + lane])))
             }
+            if sum >= maximumCandidateCost * samples { return nil }
         }
-        return Double(sum) / Double(lines * Scan.lanes)
+        return Double(sum) / Double(samples)
     }
 
     private static func verify(

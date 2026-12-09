@@ -63,7 +63,8 @@ public struct Vault: Sendable {
         guard FileManager.default.fileExists(atPath: root.path) else { return }
         for url in try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) {
             guard let id = UUID(uuidString: url.lastPathComponent),
-                  !FileManager.default.fileExists(atPath: manifest(id).path) else { continue }
+                  let files = try? FileManager.default.contentsOfDirectory(at: project(id), includingPropertiesForKeys: nil),
+                  !files.contains(where: { $0.lastPathComponent == manifest(id).lastPathComponent }) else { continue }
             try delete(id)
         }
     }
@@ -104,6 +105,13 @@ public struct Vault: Sendable {
                   $0.size.width == first.size.width && (1...24_000).contains($0.size.width)
                       && (1...24_000).contains($0.size.height)
               }) else { return false }
+        let sizes = Dictionary(uniqueKeysWithValues: draft.sources.map { ($0.id, $0.size) })
+        guard draft.covers.allSatisfy({ cover in
+            guard let size = sizes[cover.source], (0..<size.width).contains(cover.x),
+                  (0..<size.height).contains(cover.y) else { return false }
+            return (1...(size.width - cover.x)).contains(cover.width)
+                && (1...(size.height - cover.y)).contains(cover.height)
+        }) else { return false }
         return draft.seams.enumerated().allSatisfy { index, seam in
             seam.before == draft.sources[index].id && seam.after == draft.sources[index + 1].id
                 && (-24_000...48_000).contains(seam.shift) && (-24_000...48_000).contains(seam.originalShift)

@@ -42,3 +42,5 @@ TEST_RUNNER_IPHONECAPTURE_PHOTOS_SEEDED=1 xcodebuild -project iPhoneCapture.xcod
 git tag -a v1.0.0 -m "Long Screenshot 1.0.0"
 git push origin refs/tags/v1.0.0
 ```
+
+需要为 App Store 版本选择构建时，在 App Store Connect 的 Xcode Cloud 中，从已验证的 `main` 提交手动运行 `App Store Archive`。该工作流程使用同一个 scheme，以「App Store Connect」为归档的分发准备选项。Apple 处理完毕后，在「分发」的版本页关联该构建，版本页会读取构建内的 App 图标。
